@@ -49,7 +49,7 @@ func New(m *manager.Manager, cs ...*chat.Service) http.Handler {
 	mux.HandleFunc("POST /jobs", a.submitJob)
 	mux.HandleFunc("GET /jobs", a.listJobs)
 	mux.HandleFunc("GET /jobs/{id}", a.getJob)
-	return mux
+	return protect(mux)
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

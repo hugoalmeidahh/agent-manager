@@ -47,4 +47,4 @@ curl -XPOST "localhost:4790/agents/<id>/tasks?wait=120" -d '{"prompt":"Revise is
 - Avatar (orb animado) com voz via Web Speech API do navegador (Chrome/Edge): **Ctrl+Espaço** fala, **Esc** para, ou marque "Sempre ouvindo" e diga "Jarvis, …". Respostas em voz via speechSynthesis.
 
 ## Limitações atuais
-Agentes e jobs só em memória (some ao reiniciar; conversas persistem em `data/`), sem autenticação (escuta só em loopback), sem streaming de progresso.
+Agentes e jobs só em memória (some ao reiniciar; conversas persistem em `data/`), sem autenticação (escuta só em loopback; recusa POST/DELETE de outra origem e `Host` com nome de domínio), sem streaming de progresso.
