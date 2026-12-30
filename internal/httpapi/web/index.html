@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>agent-manager</title>
+<style>
+:root{--bg:#0e1116;--panel:#151a22;--line:#242c38;--fg:#e6edf3;--mut:#8b97a7;--acc:#4cc9f0;--acc2:#7ee787;--warn:#f0b429}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+#app{display:grid;grid-template-columns:280px 1fr;height:100%}
+aside{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.brand{padding:16px 16px 8px;font-weight:700;letter-spacing:.5px}
+.brand span{color:var(--acc)}
+nav{display:flex;gap:4px;padding:4px 10px 10px;border-bottom:1px solid var(--line)}
+nav button{flex:1;background:none;border:1px solid transparent;border-radius:8px;padding:6px 2px;font-size:12px;color:var(--mut)}
+nav button.on{background:#1d2530;color:var(--fg);border-color:var(--line)}
+nav button:hover{color:var(--fg)}
+.new{margin:10px;padding:8px;border-radius:8px;border:1px dashed var(--line);background:none;color:var(--acc)}
+.new:hover{background:#1d2530}
+#history{flex:1;overflow:auto;padding:0 8px 8px}
+.conv{padding:8px 10px;border-radius:8px;cursor:pointer;display:flex;gap:6px;align-items:center}
+.conv:hover{background:#1d2530}.conv.on{background:#1d2530;outline:1px solid var(--line)}
+.conv .t{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.conv .x{opacity:0;background:none;border:0;color:var(--mut)}.conv:hover .x{opacity:1}
+.conv small{display:block;color:var(--mut);font-size:11px}
+.foot{padding:10px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--mut);display:flex;flex-direction:column;gap:6px}
+.foot label{display:flex;gap:8px;align-items:center;cursor:pointer}
+main{display:flex;flex-direction:column;min-height:0;min-width:0}
+.view{display:none;flex:1;min-height:0;flex-direction:column}.view.on{display:flex}
+#hero{display:flex;align-items:center;gap:14px;padding:10px 20px;border-bottom:1px solid var(--line)}
+#orb{width:96px;height:96px;flex:none;cursor:pointer}
+#status{font-size:13px;color:var(--mut)}#status b{color:var(--acc);font-weight:600}
+#msgs{flex:1;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:14px}
+.m{max-width:820px;padding:10px 14px;border-radius:12px;background:var(--panel);border:1px solid var(--line);overflow-wrap:anywhere}
+.m.user{align-self:flex-end;background:#16303a;border-color:#1f4857}
+.m p{margin:0 0 .6em}.m p:last-child{margin:0}
+.m pre{background:#0a0d12;border:1px solid var(--line);border-radius:8px;padding:10px;overflow:auto;font-size:13px}
+.m.think{color:var(--mut);font-style:italic}
+.empty{margin:auto;color:var(--mut);text-align:center;max-width:420px}
+form{display:flex;gap:8px;padding:14px 20px;border-top:1px solid var(--line)}
+textarea{flex:1;resize:none;background:var(--panel);color:var(--fg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:inherit;max-height:160px}
+textarea:focus{outline:1px solid var(--acc)}
+.btn{background:var(--acc);color:#04222c;border:0;border-radius:10px;padding:0 16px;font-weight:600}
+.btn.ghost{background:var(--panel);color:var(--fg);border:1px solid var(--line)}
+.btn.rec{background:var(--warn);color:#2a1d00}
+.pad{padding:20px;overflow:auto}
+#graph{flex:1;width:100%;min-height:0}
+pre.plain{white-space:pre-wrap;margin:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.card small{color:var(--mut)}
+.legend{display:flex;gap:14px;padding:8px 20px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+@media(max-width:760px){#app{grid-template-columns:1fr}aside{display:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside>
+    <div class="brand">agent<span>·</span>manager</div>
+    <nav id="menu">
+      <button data-v="chat" class="on">Chat</button>
+      <button data-v="graph">Grafo</button>
+      <button data-v="memory">Memória</button>
+      <button data-v="agents">Agentes</button>
+    </nav>
+    <button class="new" id="newBtn">+ Nova conversa</button>
+    <div id="history"></div>
+    <div class="foot">
+      <label><input type="checkbox" id="optWake"> Sempre ouvindo (diga “Jarvis …”)</label>
+      <label><input type="checkbox" id="optTTS" checked> Responder em voz</label>
+      <span>Tecla: <b>Ctrl+Espaço</b> fala · <b>Esc</b> para</span>
+    </div>
+  </aside>
+
+  <main>
+    <section id="v-chat" class="view on">
+      <div id="hero">
+        <canvas id="orb" width="192" height="192" title="Clique para falar"></canvas>
+        <div id="status">Pronto. Escreva ou fale (<b>Ctrl+Espaço</b>).</div>
+      </div>
+      <div id="msgs"></div>
+      <form id="form">
+        <button type="button" class="btn ghost" id="micBtn" title="Falar (Ctrl+Espaço)">🎙</button>
+        <textarea id="input" rows="1" placeholder="Peça algo ao manager…"></textarea>
+        <button class="btn" id="sendBtn">Enviar</button>
+      </form>
+    </section>
+    <section id="v-graph" class="view">
+      <div class="legend"><span><i style="background:#4cc9f0"></i>conversa</span><span><i style="background:#7ee787"></i>tópico</span><span><i style="background:#f0b429"></i>agente</span></div>
+      <canvas id="graph"></canvas>
+    </section>
+    <section id="v-memory" class="view"><div class="pad"><pre class="plain" id="memText"></pre></div></section>
+    <section id="v-agents" class="view"><div class="pad" id="agentsBox"></div></section>
+  </main>
+</div>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const api = async (url, opt) => {
+  const r = await fetch(url, opt);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  return r.status === 204 ? null : r.headers.get('content-type')?.includes('json') ? r.json() : r.text();
+};
+let convId = '', convs = [], busy = false;
+
+/* ---------- navegação ---------- */
+function show(v) {
+  document.querySelectorAll('#menu button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+  document.querySelectorAll('.view').forEach(s => s.classList.toggle('on', s.id === 'v-' + v));
+  if (v === 'graph') loadGraph();
+  if (v === 'memory') api('/memory').then(t => $('#memText').textContent = t || '(ainda vazia — converse para gerar memória)');
+  if (v === 'agents') loadAgents();
+}
+$('#menu').onclick = e => e.target.dataset.v && show(e.target.dataset.v);
+
+/* ---------- histórico ---------- */
+async function loadHistory() {
+  convs = await api('/conversations');
+  const h = $('#history'); h.textContent = '';
+  for (const c of convs) {
+    const d = document.createElement('div'); d.className = 'conv' + (c.id === convId ? ' on' : '');
+    const t = document.createElement('div'); t.className = 't';
+    t.textContent = c.title; const s = document.createElement('small');
+    s.textContent = new Date(c.updated_at).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'});
+    t.appendChild(s);
+    const x = document.createElement('button'); x.className = 'x'; x.textContent = '✕'; x.title = 'Apagar';
+    x.onclick = async ev => { ev.stopPropagation(); if (confirm('Apagar esta conversa?')) { await api('/conversations/' + c.id, {method: 'DELETE'}); if (c.id === convId) newConv(); loadHistory(); } };
+    d.append(t, x); d.onclick = () => openConv(c.id); h.appendChild(d);
+  }
+}
+async function openConv(id) { convId = id; show('chat'); renderConv(await api('/conversations/' + id)); loadHistory(); }
+function newConv() { convId = ''; renderConv({messages: []}); show('chat'); loadHistory(); $('#input').focus(); }
+$('#newBtn').onclick = newConv;
+
+/* ---------- mensagens (sempre textContent: nada de HTML vindo do modelo) ---------- */
+function bubble(role, text) {
+  const d = document.createElement('div'); d.className = 'm ' + role;
+  text.split(/```[^\n]*\n?/).forEach((part, i) => {
+    if (!part.trim()) return;
+    if (i % 2) { const p = document.createElement('pre'); p.textContent = part.replace(/\n$/, ''); d.appendChild(p); }
+    else part.trim().split(/\n{2,}/).forEach(par => { const p = document.createElement('p'); p.textContent = par; d.appendChild(p); });
+  });
+  return d;
+}
+function renderConv(c) {
+  const box = $('#msgs'); box.textContent = '';
+  if (!c.messages?.length) {
+    const e = document.createElement('div'); e.className = 'empty';
+    e.textContent = 'Nenhuma mensagem ainda. Cada conversa é salva em data/conversations/*.md e alimenta a memória.';
+    box.appendChild(e);
+  }
+  (c.messages || []).forEach(m => box.appendChild(bubble(m.role, m.text)));
+  if (c.busy) { const t = bubble('think', 'pensando…'); t.id = 'thinking'; box.appendChild(t); }
+  box.scrollTop = box.scrollHeight;
+}
+
+/* ---------- envio + polling ---------- */
+async function send(text) {
+  text = (text || '').trim(); if (!text || busy) return;
+  busy = true; $('#input').value = ''; setState('thinking', 'Pensando…');
+  try {
+    const c = await api('/chat', {method: 'POST', body: JSON.stringify({conversation_id: convId, message: text})});
+    convId = c.id; renderConv(c); loadHistory();
+    let cur = c;
+    while (cur.busy) { await new Promise(r => setTimeout(r, 1200)); cur = await api('/conversations/' + convId); }
+    renderConv(cur); loadHistory();
+    const last = cur.messages[cur.messages.length - 1];
+    if (last?.role === 'assistant') speak(last.text);
+    else setState('idle');
+  } catch (e) { renderConv({messages: [{role: 'assistant', text: '⚠️ ' + e.message}]}); setState('idle', 'Erro: ' + e.message); }
+  busy = false;
+}
+$('#form').onsubmit = e => { e.preventDefault(); send($('#input').value); };
+$('#input').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(e.target.value); } };
+
+/* ---------- agentes ---------- */
+async function loadAgents() {
+  const box = $('#agentsBox'); box.textContent = '';
+  for (const a of await api('/agents')) {
+    const c = document.createElement('div'); c.className = 'card';
+    const b = document.createElement('b'); b.textContent = a.name;
+    const d = document.createElement('div'); d.textContent = a.description || a.role;
+    const s = document.createElement('small'); s.textContent = [a.model, (a.tools || []).join(', ')].filter(Boolean).join(' · ');
+    c.append(b, d, s); box.appendChild(c);
+  }
+  if (!box.children.length) box.textContent = 'Nenhum agente. Crie arquivos em agents/*.md.';
+}
+
+/* ---------- grafo (força simples, sem libs) ---------- */
+const COLORS = {conversation: '#4cc9f0', topic: '#7ee787', agent: '#f0b429'};
+let gNodes = [], gEdges = [], gRaf = 0, drag = null;
+async function loadGraph() {
+  const g = await api('/graph'), cv = $('#graph');
+  cv.width = cv.clientWidth * devicePixelRatio; cv.height = cv.clientHeight * devicePixelRatio;
+  const W = cv.width, H = cv.height, idx = {};
+  gNodes = g.nodes.map((n, i) => (idx[n.id] = {...n, x: W / 2 + Math.cos(i) * 120 * devicePixelRatio, y: H / 2 + Math.sin(i) * 120 * devicePixelRatio, vx: 0, vy: 0, deg: 0}));
+  gEdges = g.edges.map(e => [idx[e.from], idx[e.to]]).filter(e => e[0] && e[1]);
+  gEdges.forEach(([a, b]) => { a.deg++; b.deg++; });
+  cancelAnimationFrame(gRaf); let it = 0;
+  const step = () => {
+    const k = devicePixelRatio;
+    for (const a of gNodes) for (const b of gNodes) if (a !== b) {
+      let dx = a.x - b.x, dy = a.y - b.y, d2 = dx * dx + dy * dy + 50; const f = 9000 * k * k / d2;
+      a.vx += dx / Math.sqrt(d2) * f * .02; a.vy += dy / Math.sqrt(d2) * f * .02;
+    }
+    for (const [a, b] of gEdges) {
+      const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, f = (d - 110 * k) * .01;
+      a.vx += dx / d * f; a.vy += dy / d * f; b.vx -= dx / d * f; b.vy -= dy / d * f;
+    }
+    for (const n of gNodes) {
+      n.vx += (W / 2 - n.x) * .002; n.vy += (H / 2 - n.y) * .002;
+      if (n !== drag) { n.x += n.vx; n.y += n.vy; } n.vx *= .85; n.vy *= .85;
+    }
+    drawGraph(cv); if (it++ < 400 || drag) gRaf = requestAnimationFrame(step);
+  };
+  step();
+}
+function drawGraph(cv) {
+  const c = cv.getContext('2d'), k = devicePixelRatio; c.clearRect(0, 0, cv.width, cv.height);
+  c.strokeStyle = '#2f3a4a'; c.lineWidth = k;
+  for (const [a, b] of gEdges) { c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); }
+  c.font = `${12 * k}px system-ui`; c.textAlign = 'center';
+  for (const n of gNodes) {
+    const r = (5 + Math.min(n.deg, 6) * 1.5) * k; c.fillStyle = COLORS[n.type]; c.beginPath(); c.arc(n.x, n.y, r, 0, 7); c.fill();
+    c.fillStyle = '#c9d4e0'; c.fillText(n.label.length > 28 ? n.label.slice(0, 27) + '…' : n.label, n.x, n.y + r + 13 * k);
+  }
+  if (!gNodes.length) { c.fillStyle = '#8b97a7'; c.fillText('Sem dados ainda — converse para gerar o grafo.', cv.width / 2, cv.height / 2); }
+}
+{ const cv = $('#graph'), pos = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) * devicePixelRatio, (e.clientY - r.top) * devicePixelRatio]; };
+  cv.onpointerdown = e => { const [x, y] = pos(e); drag = gNodes.find(n => Math.hypot(n.x - x, n.y - y) < 18 * devicePixelRatio) || null; if (drag) { cv.setPointerCapture(e.pointerId); loadGraphLoop(); } };
+  cv.onpointermove = e => { if (drag) [drag.x, drag.y] = pos(e); };
+  cv.onpointerup = () => { if (drag?.type === 'conversation') {} drag = null; };
+  cv.ondblclick = e => { const [x, y] = pos(e); const n = gNodes.find(n => Math.hypot(n.x - x, n.y - y) < 18 * devicePixelRatio); if (n?.type === 'conversation') openConv(n.id.slice(2)); };
+  function loadGraphLoop() { cancelAnimationFrame(gRaf); const t = () => { drawGraph(cv); if (drag) gRaf = requestAnimationFrame(t); }; t(); } }
+
+/* ---------- avatar (orb animado) ---------- */
+let state = 'idle', amp = 0, ampT = 0;
+function setState(s, text) {
+  state = s;
+  const labels = {idle: 'Pronto. Escreva ou fale (<b>Ctrl+Espaço</b>).', listening: '<b>Ouvindo…</b>', thinking: '<b>Pensando…</b>', speaking: '<b>Falando…</b>'};
+  $('#status').innerHTML = text ? '' : labels[s];
+  if (text) $('#status').textContent = text;
+  $('#micBtn').classList.toggle('rec', s === 'listening');
+}
+{ const cv = $('#orb'), c = cv.getContext('2d'), C = 96; let t = 0;
+  const col = () => ({idle: [76, 201, 240], listening: [240, 180, 41], thinking: [168, 130, 255], speaking: [126, 231, 135]})[state];
+  (function frame() {
+    t += .03; c.clearRect(0, 0, 192, 192); const [r, g, b] = col();
+    ampT = state === 'speaking' ? .5 + .5 * Math.abs(Math.sin(t * 7) * Math.sin(t * 3.1)) : state === 'listening' ? .35 + .25 * Math.sin(t * 5) : state === 'thinking' ? .3 : .12 + .06 * Math.sin(t);
+    amp += (ampT - amp) * .12;
+    const base = 30 + amp * 22, grad = c.createRadialGradient(C, C, 4, C, C, base * 1.9);
+    grad.addColorStop(0, `rgba(${r},${g},${b},.9)`); grad.addColorStop(.5, `rgba(${r},${g},${b},.25)`); grad.addColorStop(1, `rgba(${r},${g},${b},0)`);
+    c.fillStyle = grad; c.beginPath(); c.arc(C, C, base * 1.9, 0, 7); c.fill();
+    c.strokeStyle = `rgba(${r},${g},${b},.9)`; c.lineWidth = 2;
+    for (let i = 0; i < 3; i++) {
+      c.beginPath(); const rr = base + 8 + i * 9, sp = state === 'thinking' ? 4 : 1 + i * .3;
+      c.arc(C, C, rr, t * sp * (i % 2 ? -1 : 1), t * sp * (i % 2 ? -1 : 1) + (state === 'thinking' ? 1.6 : 4.2 - i)); c.globalAlpha = .8 - i * .2; c.stroke();
+    }
+    c.globalAlpha = 1; c.fillStyle = `rgb(${r},${g},${b})`; c.beginPath(); c.arc(C, C, base * .45, 0, 7); c.fill();
+    requestAnimationFrame(frame);
+  })(); cv.onclick = () => toggleListen(); }
+
+/* ---------- voz: reconhecimento (Web Speech) + síntese ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, wantWake = false, oneShot = false, awaitingCmd = false, speaking = false;
+function startRec(continuous) {
+  if (!SR) { setState('idle', 'Este navegador não tem reconhecimento de voz (use Chrome/Edge).'); return; }
+  stopRec();
+  rec = new SR(); rec.lang = 'pt-BR'; rec.continuous = continuous; rec.interimResults = !continuous;
+  rec.onresult = ev => {
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const txt = ev.results[i][0].transcript.trim();
+      if (!ev.results[i].isFinal) { if (!continuous) $('#input').value = txt; continue; }
+      handleSpeech(txt);
+    }
+  };
+  rec.onerror = e => { if (e.error === 'not-allowed') { $('#optWake').checked = wantWake = false; setState('idle', 'Permita o microfone no navegador.'); } };
+  rec.onend = () => { rec = null; if (!speaking && wantWake) setTimeout(() => startRec(true), 300); else if (state === 'listening') setState('idle'); };
+  try { rec.start(); if (!wantWake || oneShot) setState('listening'); } catch (_) {}
+}
+function stopRec() { if (rec) { rec.onend = null; try { rec.abort(); } catch (_) {} rec = null; } }
+function handleSpeech(txt) {
+  if (oneShot) { oneShot = false; stopRec(); setState('idle'); send(txt); if (wantWake) setTimeout(() => startRec(true), 500); return; }
+  const m = txt.toLowerCase().match(/\b(jarvis|j[áa]rvis)\b[\s,.:!?-]*(.*)$/i);
+  if (m) { const cmd = txt.slice(txt.toLowerCase().indexOf(m[1]) + m[1].length).replace(/^[\s,.:!?-]+/, ''); if (cmd) { awaitingCmd = false; send(cmd); } else { awaitingCmd = true; setState('listening'); beep(); } }
+  else if (awaitingCmd) { awaitingCmd = false; send(txt); }
+}
+function toggleListen() { if (state === 'listening' && oneShot) { oneShot = false; stopRec(); setState('idle'); if (wantWake) startRec(true); } else { speechSynthesis.cancel(); oneShot = true; startRec(false); } }
+function beep() { try { const a = new AudioContext(), o = a.createOscillator(); o.frequency.value = 880; o.connect(a.destination); o.start(); o.stop(a.currentTime + .12); } catch (_) {} }
+$('#micBtn').onclick = toggleListen;
+$('#optWake').onchange = e => { wantWake = e.target.checked; if (wantWake) startRec(true); else stopRec(); setState('idle', wantWake ? 'Sempre ouvindo — diga “Jarvis, …”' : ''); if (!wantWake) setState('idle'); };
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); toggleListen(); }
+  if (e.key === 'Escape') { speechSynthesis.cancel(); speaking = false; oneShot = false; stopRec(); setState('idle'); if (wantWake) startRec(true); }
+});
+function speak(text) {
+  if (!$('#optTTS').checked || !('speechSynthesis' in window)) return setState('idle');
+  const clean = text.replace(/```[\s\S]*?```/g, ' (trecho de código omitido) ').replace(/[*_`#>]/g, '').slice(0, 1200);
+  const u = new SpeechSynthesisUtterance(clean); u.lang = 'pt-BR'; u.rate = 1.05;
+  const v = speechSynthesis.getVoices().find(v => v.lang.startsWith('pt')); if (v) u.voice = v;
+  u.onstart = () => { speaking = true; stopRec(); setState('speaking'); };
+  const done = () => { speaking = false; setState('idle'); if (wantWake) startRec(true); };
+  u.onend = done; u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+
+loadHistory();
+</script>
+</body>
+</html>

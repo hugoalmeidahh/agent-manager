@@ -29,6 +29,7 @@ type Manager struct {
 	mu     sync.Mutex
 	agents map[string]*agentState
 	tasks  map[string]*taskState
+	jobs   map[string]*jobState
 }
 
 type agentState struct {
@@ -45,7 +46,7 @@ type taskState struct {
 // New cria um manager. As tarefas rodam até ctx ser cancelado ou o timeout estourar.
 func New(ctx context.Context, r runner.Runner, taskTimeout time.Duration) *Manager {
 	return &Manager{run: r, timeout: taskTimeout, baseCtx: ctx,
-		agents: map[string]*agentState{}, tasks: map[string]*taskState{}}
+		agents: map[string]*agentState{}, tasks: map[string]*taskState{}, jobs: map[string]*jobState{}}
 }
 
 func newID(prefix string) string {
@@ -65,12 +66,17 @@ func newUUID() string {
 
 // CreateAgent registra um agente novo.
 func (m *Manager) CreateAgent(name, role, model, dir string) (domain.Agent, error) {
-	name = strings.TrimSpace(name)
-	if name == "" {
+	return m.AddAgent(domain.Agent{Name: name, Role: role, Model: model, Dir: dir})
+}
+
+// AddAgent registra um agente a partir de um modelo (ex.: definição do registry),
+// preenchendo ID, sessão e data de criação.
+func (m *Manager) AddAgent(a domain.Agent) (domain.Agent, error) {
+	a.Name = strings.TrimSpace(a.Name)
+	if a.Name == "" {
 		return domain.Agent{}, fmt.Errorf("%w: name é obrigatório", ErrInvalid)
 	}
-	a := domain.Agent{ID: newID("ag"), Name: name, Role: role, Model: model, Dir: dir,
-		SessionID: newUUID(), CreatedAt: time.Now().UTC()}
+	a.ID, a.SessionID, a.CreatedAt = newID("ag"), newUUID(), time.Now().UTC()
 	m.mu.Lock()
 	m.agents[a.ID] = &agentState{agent: a}
 	m.mu.Unlock()

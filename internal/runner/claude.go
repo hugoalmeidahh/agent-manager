@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"agent-manager/internal/domain"
 )
@@ -17,6 +18,25 @@ type Claude struct {
 	Bin            string // padrão: "claude"
 	DefaultModel   string
 	PermissionMode string // ex.: "acceptEdits"; vazio = padrão do CLI
+}
+
+// Detect localiza o binário do Claude Code CLI e confirma que ele executa (`--version`).
+// Devolve o caminho resolvido e a versão. bin vazio = "claude" no PATH.
+func Detect(bin string) (path, version string, err error) {
+	if bin == "" {
+		bin = "claude"
+	}
+	path, err = exec.LookPath(bin)
+	if err != nil {
+		return "", "", fmt.Errorf("claude CLI não encontrado (%q): %w", bin, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, path, "--version").Output()
+	if err != nil {
+		return "", "", fmt.Errorf("claude CLI em %s não executou: %w", path, err)
+	}
+	return path, strings.TrimSpace(string(out)), nil
 }
 
 type claudeResult struct {
@@ -44,6 +64,9 @@ func (c Claude) Run(ctx context.Context, a domain.Agent, prompt string, first bo
 	}
 	if model != "" {
 		args = append(args, "--model", model)
+	}
+	if len(a.Tools) > 0 {
+		args = append(args, "--allowedTools", strings.Join(a.Tools, ","))
 	}
 	if c.PermissionMode != "" {
 		args = append(args, "--permission-mode", c.PermissionMode)

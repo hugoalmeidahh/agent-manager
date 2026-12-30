@@ -2,19 +2,43 @@
 package httpapi
 
 import (
+	"embed"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"time"
 
+	"agent-manager/internal/chat"
 	"agent-manager/internal/manager"
 )
 
-type API struct{ m *manager.Manager }
+//go:embed web
+var webFS embed.FS
 
-func New(m *manager.Manager) http.Handler {
+type API struct {
+	m *manager.Manager
+	c *chat.Service
+}
+
+// New monta as rotas. Com um chat.Service, habilita também a UI (/) e as rotas de conversas.
+func New(m *manager.Manager, cs ...*chat.Service) http.Handler {
 	a := &API{m: m}
 	mux := http.NewServeMux()
+	if len(cs) > 0 {
+		a.c = cs[0]
+		mux.Handle("GET /{$}", http.RedirectHandler("/ui/", http.StatusFound))
+		mux.Handle("GET /ui/", http.StripPrefix("/ui/", http.FileServerFS(mustSub())))
+		mux.HandleFunc("POST /chat", a.chatSend)
+		mux.HandleFunc("GET /conversations", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, 200, a.c.List()) })
+		mux.HandleFunc("GET /conversations/{id}", a.getConv)
+		mux.HandleFunc("DELETE /conversations/{id}", a.deleteConv)
+		mux.HandleFunc("GET /graph", a.graph)
+		mux.HandleFunc("GET /memory", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+			_, _ = w.Write([]byte(a.c.Memory()))
+		})
+	}
 	mux.HandleFunc("POST /agents", a.createAgent)
 	mux.HandleFunc("GET /agents", a.listAgents)
 	mux.HandleFunc("GET /agents/{id}", a.getAgent)
@@ -22,6 +46,9 @@ func New(m *manager.Manager) http.Handler {
 	mux.HandleFunc("POST /agents/{id}/tasks", a.submit)
 	mux.HandleFunc("GET /tasks", a.listTasks)
 	mux.HandleFunc("GET /tasks/{id}", a.getTask)
+	mux.HandleFunc("POST /jobs", a.submitJob)
+	mux.HandleFunc("GET /jobs", a.listJobs)
+	mux.HandleFunc("GET /jobs/{id}", a.getJob)
 	return mux
 }
 
@@ -119,4 +146,86 @@ func (a *API) getTask(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, t)
+}
+
+// submitJob aceita ?wait=<segundos> para esperar o resultado consolidado.
+func (a *API) submitJob(w http.ResponseWriter, r *http.Request) {
+	var in struct{ Prompt string }
+	if !decode(w, r, &in) {
+		return
+	}
+	j, err := a.m.SubmitJob(in.Prompt)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	if d, err := time.ParseDuration(r.URL.Query().Get("wait") + "s"); err == nil && d > 0 {
+		ctx, cancel := contextWithTimeout(r, d)
+		defer cancel()
+		if j2, err := a.m.WaitJob(ctx, j.ID); err == nil {
+			j = j2
+		}
+		writeJSON(w, http.StatusOK, j)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, j)
+}
+
+func (a *API) listJobs(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, a.m.ListJobs())
+}
+
+func (a *API) getJob(w http.ResponseWriter, r *http.Request) {
+	j, err := a.m.GetJob(r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, j)
+}
+
+func mustSub() fs.FS {
+	sub, err := fs.Sub(webFS, "web")
+	if err != nil {
+		panic(err)
+	}
+	return sub
+}
+
+func (a *API) chatSend(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		ConversationID string `json:"conversation_id"`
+		Message        string `json:"message"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	c, err := a.c.Send(in.ConversationID, in.Message)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, c)
+}
+
+func (a *API) getConv(w http.ResponseWriter, r *http.Request) {
+	c, err := a.c.Get(r.PathValue("id"))
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, c)
+}
+
+func (a *API) deleteConv(w http.ResponseWriter, r *http.Request) {
+	if err := a.c.Delete(r.PathValue("id")); err != nil {
+		fail(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *API) graph(w http.ResponseWriter, _ *http.Request) {
+	n, e := a.c.Graph()
+	writeJSON(w, http.StatusOK, map[string]any{"nodes": n, "edges": e})
 }
